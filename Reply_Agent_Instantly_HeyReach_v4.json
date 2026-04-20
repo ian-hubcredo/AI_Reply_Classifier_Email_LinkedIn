@@ -1,0 +1,993 @@
+{
+  "name": "Reply Agent: Instantly + HeyReach v4",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "instantly-reply",
+        "options": {}
+      },
+      "id": "e6d5ad0f-157e-4464-87de-28e76bb3655b",
+      "name": "Instantly Reply Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -2304,
+        304
+      ],
+      "webhookId": "instantly-reply-wh"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "heyreach-reply",
+        "options": {}
+      },
+      "id": "7cf4659a-a0e9-423f-b1bf-4ead98d1934e",
+      "name": "HeyReach Reply Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -2304,
+        608
+      ],
+      "webhookId": "heyreach-reply-wh"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const raw = $input.item.json;\nconst data = raw.body || raw;\nlet normalized;\n\nif (data.event_type === 'reply_received' || data.reply_text !== undefined) {\n  // Instantly (email) webhook — flat fields\n  normalized = {\n    channel: 'email',\n    prospectName: data.lead_first_name || data.lead_email || '',\n    prospectEmail: data.lead_email || '',\n    prospectLinkedIn: '',\n    companyName: data.lead_company_name || '',\n    originalMessageSent: data.email_text || '',\n    replyText: data.reply_text || data.reply_text_snippet || '',\n    campaignId: data.campaign_id || '',\n    campaignName: data.campaign_name || '',\n    replyToUuid: data.email_id || '',\n    emailAccount: data.email_account || '',\n    uniboxUrl: data.unibox_url || '',\n    timestamp: data.timestamp || new Date().toISOString(),\n    heyreachConversationId: '',\n    heyreachAccountId: '',\n    heyreachSenderId: ''\n  };\n} else {\n  // HeyReach (LinkedIn) webhook — nested objects\n  const messages = data.recent_messages || [];\n  const replyMsg = messages.find(m => m.is_reply) || messages[0] || {};\n  const outboundMsg = messages.find(m => !m.is_reply) || {};\n\n  normalized = {\n    channel: 'linkedin',\n    prospectName: data.lead?.first_name || data.lead?.full_name || data.lead_first_name || data.lead_name || '',\n    prospectEmail: data.lead?.email_address || data.lead?.custom_email || '',\n    prospectLinkedIn: data.lead?.profile_url || data.lead_linkedin_url || '',\n    companyName: data.lead?.company_name || data.lead_company_name || '',\n    originalMessageSent: outboundMsg.message || '',\n    replyText: replyMsg.message || data.message_text || data.reply_text || '',\n    campaignId: String(data.campaign?.id || data.campaign_id || ''),\n    campaignName: data.campaign?.name || data.campaign_name || '',\n    replyToUuid: '',\n    emailAccount: '',\n    uniboxUrl: '',\n    timestamp: data.timestamp || new Date().toISOString(),\n    heyreachConversationId: data.conversation_id || data.conversationId || '',\n    heyreachAccountId: String(data.sender?.id || data.account_id || data.accountId || ''),\n    heyreachSenderId: String(data.sender?.id || data.sender_id || data.senderId || data.linkedin_account_id || '')\n  };\n}\nreturn { json: normalized };"
+      },
+      "id": "d6db536c-6bcf-4a8d-a17b-c72aa4fb71c6",
+      "name": "Normalize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2000,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "AUTO_REPLY",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": "Auto Reply"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "HUMAN_REVIEW",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": "Human Review"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "STOP_SEQUENCE",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": "Stop Sequence"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "LOG_ONLY",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": "Log Only"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "34624ddf-4ca6-4122-85db-2fac839841fe",
+      "name": "Route Action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        -1168,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.channel }}",
+              "rightValue": "email",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c38e9667-710f-4baa-9a46-7903d053c21e",
+      "name": "IF Email (Auto)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -880,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.instantly.ai/api/v2/emails/reply",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $vars.INSTANTLY_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"reply_to_uuid\": \"{{ $json.replyToUuid }}\",\n  \"eaccount\": \"{{ $json.emailAccount }}\",\n  \"subject\": \"Re: {{ $json.campaignName }}\",\n  \"body\": { \"text\": {{ JSON.stringify($json.suggestedResponse) }}, \"html\": {{ JSON.stringify($json.suggestedResponse) }} }\n}",
+        "options": {}
+      },
+      "id": "e4718773-d4d4-4bd8-af13-46bbc90ce4c0",
+      "name": "Instantly Auto Reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -608,
+        112
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.heyreach.io/api/public/Inbox/SendMessage",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-KEY",
+              "value": "={{ $vars.HEYREACH_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"message\": {{ JSON.stringify($json.suggestedResponse) }},\n  \"conversationId\": \"{{ $json.heyreachConversationId }}\",\n  \"linkedInAccountId\": {{ $json.heyreachSenderId || 0 }}\n}",
+        "options": {}
+      },
+      "id": "cd139f93-3422-45d1-ae2b-b2916f425b4d",
+      "name": "HeyReach Send Reply (Auto)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -608,
+        304
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Human Review notification: log for email delivery\n// Email will be sent to <REDACTED_EMAIL> once SMTP is configured\nconst unibox = $json.channel === 'email' ? 'Instantly Unibox' : 'HeyReach Unibox';\nconst notification = {\n  notificationType: 'HUMAN_REVIEW',\n  to: '<REDACTED_EMAIL>',\n  subject: `[Reply Agent] ${$json.replyType}: ${$json.prospectName} from ${$json.companyName}`,\n  htmlBody: `<h3>New Reply Needs Review</h3><table style=\"border-collapse:collapse; width:100%;\"><tr><td style=\"padding:8px; font-weight:bold;\">Prospect:</td><td style=\"padding:8px;\">${$json.prospectName}</td></tr><tr><td style=\"padding:8px; font-weight:bold;\">Company:</td><td style=\"padding:8px;\">${$json.companyName}</td></tr><tr><td style=\"padding:8px; font-weight:bold;\">Channel:</td><td style=\"padding:8px;\">${$json.channel}</td></tr><tr><td style=\"padding:8px; font-weight:bold;\">Classification:</td><td style=\"padding:8px;\">${$json.replyType} (${$json.confidence}% confidence)</td></tr></table><h4>Their Reply:</h4><blockquote style=\"border-left:3px solid #1B6B93; padding-left:12px; color:#333;\">${$json.replyText}</blockquote><h4>AI Suggested Response (copy, edit, send from ${unibox}):</h4><blockquote style=\"border-left:3px solid #2D8659; padding-left:12px; color:#333;\">${$json.suggestedResponse}</blockquote><p><b>Next step:</b> Review the response, edit if needed, then send from ${unibox}.</p>`,\n  ...($json)\n};\nreturn { json: notification };"
+      },
+      "id": "84210c16-6116-404c-a62a-cff8871c6db8",
+      "name": "Human Review Notify",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -880,
+        512
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.channel }}",
+              "rightValue": "email",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "abbbb87e-226c-4ae4-86e0-2a9a98613720",
+      "name": "IF Email (Stop)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -880,
+        752
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.instantly.ai/api/v2/leads/status/update",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $vars.INSTANTLY_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"campaign_id\": \"{{ $json.campaignId }}\",\n  \"email\": \"{{ $json.prospectEmail }}\",\n  \"new_status\": \"{{ $json.replyType === 'UNSUBSCRIBE' ? 'Unsubscribed' : 'Not Interested' }}\"\n}",
+        "options": {}
+      },
+      "id": "1b81ade8-052c-46d1-8b6f-8af35e3d6b63",
+      "name": "Instantly Stop Lead",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -608,
+        688
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Stop sequence notification for LinkedIn\nconst notification = {\n  notificationType: 'STOP_SEQUENCE',\n  to: '<REDACTED_EMAIL>',\n  subject: `[Reply Agent] Removed: ${$json.prospectName} (${$json.replyType})`,\n  body: `Lead removed from campaign.\\n\\nProspect: ${$json.prospectName}\\nCompany: ${$json.companyName}\\nChannel: ${$json.channel}\\nReason: ${$json.replyType}\\nReply: ${$json.replyText}`,\n  ...($json)\n};\nreturn { json: notification };"
+      },
+      "id": "94f7db1d-1cdd-4413-8b3b-36dfbab2b9f3",
+      "name": "Stop Notify",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -608,
+        880
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// OOO log notification\nconst notification = {\n  notificationType: 'LOG_ONLY',\n  to: '<REDACTED_EMAIL>',\n  subject: `[Reply Agent] OOO: ${$json.prospectName} from ${$json.companyName}`,\n  body: `Out of office reply received.\\n\\nProspect: ${$json.prospectName}\\nCompany: ${$json.companyName}\\nOOO Message: ${$json.replyText}`,\n  ...($json)\n};\nreturn { json: notification };"
+      },
+      "id": "2f6c20c0-0d32-4fce-938b-6eae1e2e8991",
+      "name": "Log OOO",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -880,
+        1008
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Channel: {{ $json.channel }}\nProspect Name: {{ $json.prospectName }}\nProspect Email: {{ $json.prospectEmail }}\nCompany: {{ $json.companyName }}\nCampaign: {{ $json.campaignName }}\n\nOriginal Message Sent:\n{{ $json.originalMessageSent }}\n\nReply Text:\n{{ $json.replyText }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are a reply classification agent for Cyber Crucible, a cybersecurity startup in Pittsburgh. Classify incoming email and LinkedIn replies from sales outreach campaigns.\n\nCLASSIFICATION CATEGORIES:\n- INTERESTED: Wants to learn more, schedule a call/demo, asks about pricing, or shows positive intent\n- QUESTION: Asks a specific question about the product/service but has not committed to a meeting\n- NOT_INTERESTED: Declines, says no, not a fit, or negative response (but not asking to unsubscribe)\n- OOO: Out of office / auto-reply / vacation responder\n- WRONG_PERSON: Says they are not the right contact, left the company, or role mismatch\n- UNSUBSCRIBE: Explicitly asks to be removed from the mailing list or to stop receiving emails\n- REFERRAL: Refers to another person or suggests contacting someone else\n\nMEETING DETECTION RULES:\n- Set meetingRequested = true when the prospect:\n  - Explicitly asks for a meeting, call, or demo (\"let's set up a call\", \"I'd love a demo\", \"when are you free?\")\n  - Agrees to a previously offered meeting (\"sure, let's chat\", \"sounds good, how about next week?\")\n  - Asks about scheduling (\"what times work for you?\", \"can we do Thursday?\")\n- Set meetingRequested = false for:\n  - Vague interest without scheduling intent (\"interesting, tell me more\")\n  - Questions about the product without meeting request\n  - Any negative, OOO, wrong person, or unsubscribe reply\n\nACTION MAPPING:\n- AUTO_REPLY: For INTERESTED, NOT_INTERESTED, QUESTION\n- HUMAN_REVIEW: For REFERRAL\n- STOP_SEQUENCE: For UNSUBSCRIBE, WRONG_PERSON\n- LOG_ONLY: For OOO\n\nRESPONSE RULES:\n- suggestedResponse must be under 100 words\n- Never use em dashes or en dashes\n- For meetingRequested = true: Write a warm acknowledgment. Do NOT include any calendar link - the system will automatically append available time slots from Cal ID.\n- For INTERESTED (no meeting): Show enthusiasm, briefly mention value, suggest a meeting\n- For NOT_INTERESTED: Be gracious and leave door open\n- For QUESTION: Answer based on product knowledge below\n- For OOO, WRONG_PERSON, UNSUBSCRIBE: suggestedResponse should be empty string\n\nPRODUCT KNOWLEDGE:\n- Cyber Crucible: Autonomous ransomware prevention, stops attacks in under 200ms, no human intervention needed\n- Fortress AI: Data privacy solution for companies using AI tools, prevents sensitive data leakage\n- Target market: Mid-market companies, CISOs, IT Directors, Security teams\n- Founder: Dennis Underwood (CEO)\n\nAnalyze the reply and classify it."
+        }
+      },
+      "name": "Classify Reply",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -1728,
+        464
+      ],
+      "id": "d26849d8-4441-4b09-b333-915ebb01467e"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "claude-sonnet-4-20250514"
+        },
+        "options": {}
+      },
+      "name": "Claude Sonnet",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.3,
+      "position": [
+        -1808,
+        704
+      ],
+      "id": "6d9971cd-b504-41bd-81d9-10e936334e72"
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n\t\"type\": \"object\",\n\t\"properties\": {\n\t\t\"replyType\": {\n\t\t\t\"type\": \"string\",\n\t\t\t\"enum\": [\n\t\t\t\t\"INTERESTED\",\n\t\t\t\t\"QUESTION\",\n\t\t\t\t\"NOT_INTERESTED\",\n\t\t\t\t\"OOO\",\n\t\t\t\t\"WRONG_PERSON\",\n\t\t\t\t\"UNSUBSCRIBE\",\n\t\t\t\t\"REFERRAL\"\n\t\t\t],\n\t\t\t\"description\": \"The classification category for this reply\"\n\t\t},\n\t\t\"meetingRequested\": {\n\t\t\t\"type\": \"boolean\",\n\t\t\t\"description\": \"True if the prospect explicitly asks for or agrees to a meeting, call, or demo\"\n\t\t},\n\t\t\"action\": {\n\t\t\t\"type\": \"string\",\n\t\t\t\"enum\": [\n\t\t\t\t\"AUTO_REPLY\",\n\t\t\t\t\"HUMAN_REVIEW\",\n\t\t\t\t\"STOP_SEQUENCE\",\n\t\t\t\t\"LOG_ONLY\"\n\t\t\t],\n\t\t\t\"description\": \"The action to take based on the classification\"\n\t\t},\n\t\t\"confidence\": {\n\t\t\t\"type\": \"number\",\n\t\t\t\"description\": \"Confidence score from 0 to 100\"\n\t\t},\n\t\t\"reasoning\": {\n\t\t\t\"type\": \"string\",\n\t\t\t\"description\": \"Brief explanation for the classification\"\n\t\t},\n\t\t\"suggestedResponse\": {\n\t\t\t\"type\": \"string\",\n\t\t\t\"description\": \"Suggested reply text (under 100 words, empty for OOO/UNSUBSCRIBE/WRONG_PERSON). For meeting requests, write a warm acknowledgment WITHOUT any calendar link.\"\n\t\t}\n\t},\n\t\"required\": [\n\t\t\"replyType\",\n\t\t\"meetingRequested\",\n\t\t\"action\",\n\t\t\"confidence\",\n\t\t\"reasoning\",\n\t\t\"suggestedResponse\"\n\t]\n}",
+        "autoFix": true
+      },
+      "name": "Structured Classification Output",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        -1584,
+        704
+      ],
+      "id": "94705bf2-d9a7-4d1e-846a-64eed358453f"
+    },
+    {
+      "parameters": {
+        "jsCode": "const normalized = $('Normalize').first().json;\nconst classification = $input.item.json.output || $input.item.json;\nreturn { json: { ...normalized, ...classification } };"
+      },
+      "name": "Merge Classification",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1440,
+        464
+      ],
+      "id": "2d2f8bab-3111-496f-99a2-c954095420db"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.meetingRequested }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b67560ac-cf5f-48d0-9a76-c5f6d9ef3ac2",
+      "name": "Meeting Requested?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -880,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://cal.id/api/trpc/slots/getSchedule?input={{ encodeURIComponent(JSON.stringify({json:{isTeamEvent:false,usernameList:[\"dennis-underwood\"],eventTypeSlug:\"product-walkthrough\",startTime:new Date().toISOString(),endTime:new Date(Date.now()+7*24*60*60*1000).toISOString(),timeZone:\"America/New_York\",duration:null,rescheduleUid:null,orgSlug:null}})) }}",
+        "options": {}
+      },
+      "id": "93c15228-8734-421d-bffa-2e9f589f125a",
+      "name": "Fetch Cal ID Slots",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -608,
+        -48
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const slotsData = $input.item.json;\nconst prevData = $('Merge Classification').first().json;\n\nlet slotLines = [];\ntry {\n  const result = slotsData.result || slotsData;\n  const slotsObj = result.data ? result.data.json ? result.data.json.slots : result.data.slots : {};\n  const dates = Object.keys(slotsObj).sort().slice(0, 5);\n  for (const date of dates) {\n    const daySlots = slotsObj[date] || [];\n    const times = daySlots.slice(0, 3).map(s => {\n      const d = new Date(s.time);\n      return d.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });\n    });\n    slotLines.push(...times);\n  }\n} catch(e) {\n  slotLines = ['(Could not fetch available times - please check calendar directly)'];\n}\n\nconst slotText = slotLines.length > 0\n  ? slotLines.slice(0, 6).map(s => '  - ' + s).join('\\n')\n  : '(No available slots found this week)';\n\nconst baseReply = prevData.suggestedResponse || 'Great, I would love to find a time that works.';\nconst fullReply = baseReply + '\\n\\nHere are some available times for a quick walkthrough:\\n' + slotText + '\\n\\nOr feel free to pick a time that works best for you: https://cal.id/dennis-underwood/product-walkthrough';\n\nreturn { json: { ...prevData, suggestedResponse: fullReply, calSlots: slotText } };"
+      },
+      "id": "b70cf6de-3e87-42ec-826c-a8169cc61129",
+      "name": "Format Slots + Compose Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -336,
+        -48
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.channel }}",
+              "rightValue": "email",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "89ca9fc2-ed4f-4847-8fed-79952526772e",
+      "name": "IF Email (Meeting)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -64,
+        -48
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.instantly.ai/api/v2/emails/reply",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $vars.INSTANTLY_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"reply_to_uuid\": \"{{ $json.replyToUuid }}\",\n  \"eaccount\": \"{{ $json.emailAccount }}\",\n  \"subject\": \"Re: {{ $json.campaignName }}\",\n  \"body\": { \"text\": {{ JSON.stringify($json.suggestedResponse) }}, \"html\": {{ JSON.stringify($json.suggestedResponse) }} }\n}",
+        "options": {}
+      },
+      "id": "991dc41e-fb00-4a3f-a125-ab14f5c6c316",
+      "name": "Instantly Reply (Meeting)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        208,
+        -128
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.heyreach.io/api/public/Inbox/SendMessage",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-KEY",
+              "value": "={{ $vars.HEYREACH_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"message\": {{ JSON.stringify($json.suggestedResponse) }},\n  \"conversationId\": \"{{ $json.heyreachConversationId }}\",\n  \"linkedInAccountId\": {{ $json.heyreachSenderId || 0 }}\n}",
+        "options": {}
+      },
+      "id": "1475c3ed-6bf1-4b6c-a066-4a70a9802b31",
+      "name": "HeyReach Send Reply (Meeting)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        208,
+        48
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// This node is a placeholder for email delivery.\n// Configure with Gmail node, Mailgun, or SMTP when ready.\n// For now, it logs the notification that was prepared.\nconst item = $input.item.json;\nconsole.log('HUMAN_REVIEW notification ready to send to:', item.to);\nconsole.log('Subject:', item.subject);\nreturn { json: { ...item, emailStatus: 'pending_smtp_config' } };"
+      },
+      "id": "2313980d-8e0b-4a37-b457-b0b45def190f",
+      "name": "Send Human Review Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -608,
+        512
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const item = $input.item.json;\nconsole.log('STOP_SEQUENCE notification ready to send to:', item.to);\nconsole.log('Subject:', item.subject);\nreturn { json: { ...item, emailStatus: 'pending_smtp_config' } };"
+      },
+      "id": "941ab468-83e1-4240-80bc-95f72bc4a1a5",
+      "name": "Send Stop Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -336,
+        880
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const item = $input.item.json;\nconsole.log('LOG_ONLY notification ready to send to:', item.to);\nconsole.log('Subject:', item.subject);\nreturn { json: { ...item, emailStatus: 'pending_smtp_config' } };"
+      },
+      "id": "66672ab2-2728-489c-8fd5-a4d4be1c239a",
+      "name": "Send OOO Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -608,
+        1008
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "claude-sonnet-4-5-20250929",
+          "cachedResultName": "Claude Sonnet 4.5"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.3,
+      "position": [
+        -1664,
+        912
+      ],
+      "id": "ce0da15b-e365-4c8c-9a34-414b3e09f324",
+      "name": "Anthropic Chat Model"
+    }
+  ],
+  "connections": {
+    "Instantly Reply Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HeyReach Reply Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize": {
+      "main": [
+        [
+          {
+            "node": "Classify Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Action": {
+      "main": [
+        [
+          {
+            "node": "Meeting Requested?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Human Review Notify",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "IF Email (Stop)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log OOO",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Email (Auto)": {
+      "main": [
+        [
+          {
+            "node": "Instantly Auto Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HeyReach Send Reply (Auto)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Email (Stop)": {
+      "main": [
+        [
+          {
+            "node": "Instantly Stop Lead",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop Notify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify Reply": {
+      "main": [
+        [
+          {
+            "node": "Merge Classification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Classification": {
+      "main": [
+        [
+          {
+            "node": "Route Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude Sonnet": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Classify Reply",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Classification Output": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Classify Reply",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Meeting Requested?": {
+      "main": [
+        [
+          {
+            "node": "Fetch Cal ID Slots",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "IF Email (Auto)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Cal ID Slots": {
+      "main": [
+        [
+          {
+            "node": "Format Slots + Compose Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Slots + Compose Reply": {
+      "main": [
+        [
+          {
+            "node": "IF Email (Meeting)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Email (Meeting)": {
+      "main": [
+        [
+          {
+            "node": "Instantly Reply (Meeting)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HeyReach Send Reply (Meeting)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Human Review Notify": {
+      "main": [
+        [
+          {
+            "node": "Send Human Review Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stop Notify": {
+      "main": [
+        [
+          {
+            "node": "Send Stop Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log OOO": {
+      "main": [
+        [
+          {
+            "node": "Send OOO Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anthropic Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Structured Classification Output",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "staticData": null,
+  "pinData": {
+    "HeyReach Reply Webhook": [
+      {
+        "json": {
+          "headers": {
+            "host": "<REDACTED_N8N_HOST>",
+            "user-agent": "curl/8.18.0",
+            "content-length": "930",
+            "accept": "*/*",
+            "accept-encoding": "gzip, br",
+            "cdn-loop": "cloudflare; loops=1; subreqs=1",
+            "cf-connecting-ip": "2401:4900:8f60:963b:3de8:c970:a27c:79b",
+            "cf-ew-via": "15",
+            "cf-ipcountry": "IN",
+            "cf-ray": "<REDACTED>",
+            "cf-visitor": "{\"scheme\":\"https\"}",
+            "cf-worker": "n8n.cloud",
+            "content-type": "application/json",
+            "x-forwarded-for": "2401:4900:8f60:963b:3de8:c970:a27c:79b, <REDACTED_IP>",
+            "x-forwarded-host": "<REDACTED_N8N_HOST>",
+            "x-forwarded-port": "443",
+            "x-forwarded-proto": "https",
+            "x-forwarded-server": "<REDACTED>",
+            "x-is-trusted": "yes",
+            "x-real-ip": "2401:4900:8f60:963b:3de8:c970:a27c:79b"
+          },
+          "params": {},
+          "query": {},
+          "body": {
+            "event_type": "message_received",
+            "conversation_id": "DUMMY-TEST-12345",
+            "account_id": "87175",
+            "sender_id": "87175",
+            "sender_name": "Dennis Underwood",
+            "prospect_name": "Shawn Stephenson",
+            "prospect_title": "Compliance Professional | Control Room & Trading Desk Coverage",
+            "prospect_company": "Sculptor Capital Management",
+            "prospect_linkedin_url": "<REDACTED_LINKEDIN_URL>",
+            "campaign_id": "347269",
+            "campaign_name": "Quick Wins: FinServ + Manufacturing 200 to 500",
+            "message_text": "Dennis, on one hand we like to take a diligenced approach where we can be reasonable movers but still exercise diligence over the tools so it fits within our security framework. On the other hand, it keeps me up at night because there is a huge proliferation of AI service providers in the space. Looking to discuss further?",
+            "timestamp": "2026-03-25T01:49:00.000Z"
+          },
+          "webhookUrl": "https://<REDACTED_N8N_HOST>/webhook/heyreach-reply",
+          "executionMode": "production"
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ],
+    "Instantly Reply Webhook": [
+      {
+        "json": {
+          "headers": {
+            "host": "<REDACTED_N8N_HOST>",
+            "user-agent": "curl/8.18.0",
+            "content-length": "421",
+            "accept": "*/*",
+            "accept-encoding": "gzip, br",
+            "cdn-loop": "cloudflare; loops=1; subreqs=1",
+            "cf-connecting-ip": "2401:4900:8f60:963b:3de8:c970:a27c:79b",
+            "cf-ew-via": "15",
+            "cf-ipcountry": "IN",
+            "cf-ray": "<REDACTED>",
+            "cf-visitor": "{\"scheme\":\"https\"}",
+            "cf-worker": "n8n.cloud",
+            "content-type": "application/json",
+            "x-forwarded-for": "2401:4900:8f60:963b:3de8:c970:a27c:79b, <REDACTED_IP>",
+            "x-forwarded-host": "<REDACTED_N8N_HOST>",
+            "x-forwarded-port": "443",
+            "x-forwarded-proto": "https",
+            "x-forwarded-server": "<REDACTED>",
+            "x-is-trusted": "yes",
+            "x-real-ip": "2401:4900:8f60:963b:3de8:c970:a27c:79b"
+          },
+          "params": {},
+          "query": {},
+          "body": {
+            "event_type": "reply_received",
+            "lead_first_name": "Lisa",
+            "lead_email": "<REDACTED_EMAIL>",
+            "lead_company_name": "MegaCorp",
+            "reply_text": "Yes, let us schedule a demo. How about Wednesday at 2pm?",
+            "campaign_id": "test-005",
+            "campaign_name": "Cyber Crucible Q1",
+            "email_id": "test-uuid-005",
+            "email_account": "<REDACTED_EMAIL>",
+            "timestamp": "2026-03-25T14:00:00Z"
+          },
+          "webhookUrl": "https://<REDACTED_N8N_HOST>/webhook/instantly-reply",
+          "executionMode": "production"
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ]
+  },
+  "triggerCount": 0,
+  "meta": null
+}
